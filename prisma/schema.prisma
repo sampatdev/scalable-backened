@@ -12,3 +12,142 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  passwordHash  String
+  role          Role     @default(USER)
+  isActive      Boolean  @default(true)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  deletedAt     DateTime?
+
+  subscriptions Subscription[]
+  payments      Payment[]
+  auditLogs     AuditLog[]
+
+  @@index([email])
+}
+
+
+model Plan {
+  id          String   @id @default(uuid())
+  name        String
+  price       Int      // stored in cents
+  durationDays Int
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id          String   @id @default(uuid())
+  userId      String
+  planId      String
+
+  status      String   // ACTIVE, EXPIRED, CANCELLED
+  startDate   DateTime
+  endDate     DateTime
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id])
+  plan        Plan     @relation(fields: [planId], references: [id])
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Payment {
+  id              String   @id @default(uuid())
+  userId          String
+  amount          Int
+  currency        String   @default("USD")
+  status          String   // PENDING, SUCCESS, FAILED
+
+  provider        String   // MOCK_PROVIDER
+  externalRef     String   // webhook/payment reference
+
+  createdAt       DateTime @default(now())
+  processedAt     DateTime?
+
+  user            User     @relation(fields: [userId], references: [id])
+
+  @@unique([provider, externalRef])
+  @@index([userId])
+  @@index([status])
+}
+
+
+model WebhookEvent {
+  id            String   @id @default(uuid())
+  provider      String
+  eventType     String
+  externalId    String
+  payload       Json
+
+  processed     Boolean  @default(false)
+  processedAt   DateTime?
+
+  createdAt     DateTime @default(now())
+
+  @@unique([provider, externalId])
+  @@index([processed])
+}
+
+model Job {
+  id          String   @id @default(uuid())
+  type        String   // BULK_UPLOAD, REPORT_GEN, PAYMENT_PROCESS
+  status      String   // PENDING, RUNNING, FAILED, COMPLETED
+
+  payload     Json
+  error       String?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([type])
+  @@index([status])
+}
+
+model Report {
+  id          String   @id @default(uuid())
+  type        String   // DAILY_REVENUE, USER_ACTIVITY
+  status      String   // PENDING, READY, FAILED
+
+  filePath    String?
+  requestedBy String
+
+  createdAt   DateTime @default(now())
+  completedAt DateTime?
+
+  @@index([type])
+  @@index([status])
+}
+
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id])
+
+  @@index([entity])
+  @@index([action])
+}
+
+enum Role {
+  USER
+  ADMIN
+}
